@@ -1,0 +1,2185 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>幸運大抽獎 - 專業活動輪盤系統</title>
+  <style>
+    /* ==========================================================================
+       1. CSS 變數與全域主題設定 (深藍黑金晚宴質感，支援純離線高清晰字體)
+       ========================================================================== */
+    :root {
+      --bg-primary: #0b1120;
+      --bg-secondary: #131c31;
+      --bg-card: rgba(30, 41, 59, 0.78);
+      --bg-card-solid: #1e293b;
+      --border-gold: rgba(245, 158, 11, 0.45);
+      --border-subtle: rgba(148, 163, 184, 0.2);
+      --gold-light: #fde68a;
+      --gold-main: #f59e0b;
+      --gold-dark: #b45309;
+      --crimson-main: #dc2626;
+      --crimson-dark: #991b1b;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --success: #10b981;
+      --shadow-glow: 0 0 35px rgba(245, 158, 11, 0.28);
+      --radius-lg: 18px;
+      --radius-md: 12px;
+      --radius-sm: 8px;
+      --font-sans: "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background: radial-gradient(circle at 50% 0%, #1e293b 0%, #0b1120 65%, #050811 100%);
+      color: var(--text-main);
+      min-height: 100vh;
+      overflow-x: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* 背景星光裝飾粒子層 */
+    .bg-stars {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background-image:
+        radial-gradient(2px 2px at 15% 20%, rgba(253, 230, 138, 0.35), transparent),
+        radial-gradient(2px 2px at 75% 15%, rgba(245, 158, 11, 0.35), transparent),
+        radial-gradient(1.5px 1.5px at 40% 70%, rgba(255, 255, 255, 0.25), transparent),
+        radial-gradient(2px 2px at 85% 60%, rgba(253, 230, 138, 0.3), transparent),
+        radial-gradient(1.5px 1.5px at 20% 85%, rgba(245, 158, 11, 0.25), transparent);
+      z-index: 0;
+    }
+
+    /* 五彩紙屑全螢幕畫布 */
+    #confettiCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 999;
+    }
+
+    /* ==========================================================================
+       2. 頂部導覽與控制列
+       ========================================================================== */
+    header {
+      position: relative;
+      z-index: 10;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 24px;
+      background: rgba(11, 17, 32, 0.85);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border-gold);
+    }
+
+    .brand-box {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, var(--gold-main), var(--crimson-main));
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 22px;
+      box-shadow: 0 4px 14px rgba(245, 158, 11, 0.4);
+      flex-shrink: 0;
+    }
+
+    .event-title-input {
+      background: transparent;
+      border: 1px dashed transparent;
+      color: var(--gold-light);
+      font-size: 1.35rem;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      padding: 4px 8px;
+      border-radius: var(--radius-sm);
+      font-family: inherit;
+      width: 280px;
+      max-width: 55vw;
+      transition: all 0.2s;
+    }
+
+    .event-title-input:hover,
+    .event-title-input:focus {
+      border-color: var(--gold-main);
+      background: rgba(255, 255, 255, 0.06);
+      outline: none;
+    }
+
+    .top-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    /* 通用按鈕樣式 */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 9px 15px;
+      border-radius: var(--radius-sm);
+      font-size: 0.92rem;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-card-solid);
+      color: var(--text-main);
+      transition: all 0.18s ease;
+      user-select: none;
+      white-space: nowrap;
+    }
+
+    .btn:hover:not(:disabled) {
+      transform: translateY(-1px);
+      border-color: var(--gold-main);
+      background: #273549;
+    }
+
+    .btn:active:not(:disabled) {
+      transform: translateY(0);
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .btn-gold {
+      background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+      color: #0f172a;
+      border-color: #fde68a;
+      font-weight: 700;
+      box-shadow: 0 4px 12px rgba(245, 158, 11, 0.3);
+    }
+
+    .btn-gold:hover:not(:disabled) {
+      background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%);
+      box-shadow: 0 6px 18px rgba(245, 158, 11, 0.45);
+    }
+
+    .btn-crimson {
+      background: linear-gradient(135deg, #ef4444 0%, #b91c1c 100%);
+      color: #fff;
+      border-color: #fca5a5;
+    }
+
+    .btn-crimson:hover:not(:disabled) {
+      background: linear-gradient(135deg, #f87171 0%, #dc2626 100%);
+    }
+
+    .btn-success {
+      background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+      color: #fff;
+      border-color: #6ee7b7;
+    }
+
+    .btn-sm {
+      padding: 6px 11px;
+      font-size: 0.84rem;
+    }
+
+    /* ==========================================================================
+       3. 主版面網格配置 (三欄式 -> 舞台模式自動切換為大輪盤+得獎榜)
+       ========================================================================== */
+    .main-layout {
+      position: relative;
+      z-index: 5;
+      flex: 1;
+      display: grid;
+      grid-template-columns: 350px 1fr 330px;
+      gap: 20px;
+      padding: 20px 24px;
+      max-width: 1720px;
+      width: 100%;
+      margin: 0 auto;
+      align-items: start;
+    }
+
+    /* 舞台投影模式：隱藏左側設定面板 */
+    body.stage-mode .main-layout {
+      grid-template-columns: 1fr 360px;
+      max-width: 1800px;
+    }
+
+    body.stage-mode .left-panel {
+      display: none;
+    }
+
+    @media (max-width: 1240px) {
+      .main-layout {
+        grid-template-columns: 1fr 320px;
+      }
+      .left-panel {
+        grid-column: 1 / -1;
+        order: 3;
+      }
+      body.stage-mode .main-layout {
+        grid-template-columns: 1fr 320px;
+      }
+    }
+
+    @media (max-width: 860px) {
+      .main-layout,
+      body.stage-mode .main-layout {
+        grid-template-columns: 1fr;
+        padding: 14px;
+      }
+      .center-stage {
+        order: 1;
+      }
+      .right-panel {
+        order: 2;
+      }
+      .left-panel {
+        order: 3;
+      }
+    }
+
+    /* 卡片區塊通用樣式 */
+    .panel-card {
+      background: var(--bg-card);
+      backdrop-filter: blur(14px);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 18px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+    }
+
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .panel-title {
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: var(--gold-light);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* ==========================================================================
+       4. 中央主舞台：醒目獎項大看板 + 輪盤區
+       ========================================================================== */
+    .center-stage {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 18px;
+    }
+
+    /* 超大醒目獎項看板 */
+    .prize-banner {
+      width: 100%;
+      background: linear-gradient(135deg, rgba(153, 27, 27, 0.92) 0%, rgba(120, 53, 15, 0.92) 50%, rgba(153, 27, 27, 0.92) 100%);
+      border: 2px solid var(--gold-main);
+      border-radius: var(--radius-lg);
+      padding: 16px 24px;
+      text-align: center;
+      box-shadow: 0 8px 32px rgba(220, 38, 38, 0.35), inset 0 0 20px rgba(253, 230, 138, 0.18);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .prize-banner::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: -100%;
+      width: 60%;
+      height: 100%;
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.14), transparent);
+      transform: skewX(-25deg);
+      animation: bannerShine 5s infinite;
+      pointer-events: none;
+    }
+
+    @keyframes bannerShine {
+      0%, 60% { left: -100%; }
+      100% { left: 160%; }
+    }
+
+    .prize-banner-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      margin-bottom: 6px;
+    }
+
+    .prize-badge {
+      background: var(--gold-main);
+      color: #0f172a;
+      font-weight: 800;
+      font-size: 0.85rem;
+      padding: 3px 12px;
+      border-radius: 999px;
+      letter-spacing: 0.06em;
+    }
+
+    .prize-quota-pill {
+      background: rgba(15, 23, 42, 0.65);
+      border: 1px solid rgba(253, 230, 138, 0.5);
+      color: var(--gold-light);
+      font-size: 0.9rem;
+      font-weight: 700;
+      padding: 3px 14px;
+      border-radius: 999px;
+    }
+
+    .prize-quota-pill strong {
+      color: #fff;
+      font-size: 1.05rem;
+    }
+
+    /* 可直接在畫面上點擊修改的超大獎項名稱 */
+    .current-prize-display {
+      width: 100%;
+      background: transparent;
+      border: 1px dashed transparent;
+      border-radius: var(--radius-md);
+      color: #ffffff;
+      font-size: clamp(1.75rem, 3.4vw, 2.75rem);
+      font-weight: 900;
+      text-align: center;
+      letter-spacing: 0.04em;
+      text-shadow: 0 3px 12px rgba(0, 0, 0, 0.65), 0 0 24px rgba(253, 230, 138, 0.45);
+      padding: 4px 12px;
+      font-family: inherit;
+      transition: all 0.2s;
+    }
+
+    .current-prize-display:hover,
+    .current-prize-display:focus {
+      border-color: var(--gold-light);
+      background: rgba(0, 0, 0, 0.25);
+      outline: none;
+    }
+
+    .prize-quick-switch {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      margin-top: 10px;
+    }
+
+    .prize-select {
+      background: rgba(15, 23, 42, 0.85);
+      color: var(--gold-light);
+      border: 1px solid var(--gold-main);
+      border-radius: var(--radius-sm);
+      padding: 6px 12px;
+      font-size: 0.92rem;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      max-width: 280px;
+    }
+
+    /* 輪盤外框容器 */
+    .wheel-wrapper {
+      position: relative;
+      width: 100%;
+      max-width: 560px;
+      aspect-ratio: 1 / 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 4px auto;
+    }
+
+    body.stage-mode .wheel-wrapper {
+      max-width: 640px;
+    }
+
+    #wheelCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      border-radius: 50%;
+      box-shadow: 0 0 0 8px #1e293b, 0 0 0 12px var(--gold-main), 0 20px 55px rgba(0, 0, 0, 0.75), var(--shadow-glow);
+    }
+
+    /* 輪盤右側高辨識度指針 (指向 0 弧度 / 3點鐘方向) */
+    .wheel-pointer {
+      position: absolute;
+      right: -18px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 54px;
+      height: 44px;
+      z-index: 15;
+      filter: drop-shadow(-4px 4px 8px rgba(0, 0, 0, 0.65));
+      transform-origin: 85% 50%;
+      transition: transform 0.06s ease-out;
+      pointer-events: none;
+    }
+
+    .wheel-pointer.tick {
+      transform: translateY(-50%) rotate(-16deg);
+    }
+
+    /* 輪盤正中央「開始抽獎」按鈕 */
+    .spin-center-btn {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 106px;
+      height: 106px;
+      border-radius: 50%;
+      border: 4px solid #fef3c7;
+      background: radial-gradient(circle at 35% 30%, #fbbf24 0%, #d97706 60%, #92400e 100%);
+      color: #0f172a;
+      font-family: inherit;
+      font-weight: 900;
+      font-size: 1.25rem;
+      line-height: 1.2;
+      letter-spacing: 0.05em;
+      cursor: pointer;
+      z-index: 12;
+      box-shadow: 0 0 0 6px rgba(15, 23, 42, 0.85), 0 10px 25px rgba(0, 0, 0, 0.65);
+      transition: transform 0.18s ease, box-shadow 0.18s ease;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      user-select: none;
+    }
+
+    .spin-center-btn:hover:not(:disabled) {
+      transform: translate(-50%, -50%) scale(1.07);
+      box-shadow: 0 0 0 6px rgba(15, 23, 42, 0.85), 0 0 28px rgba(251, 191, 36, 0.8);
+    }
+
+    .spin-center-btn:active:not(:disabled) {
+      transform: translate(-50%, -50%) scale(0.96);
+    }
+
+    .spin-center-btn:disabled {
+      cursor: not-allowed;
+      filter: grayscale(0.35);
+    }
+
+    .spin-center-sub {
+      font-size: 0.72rem;
+      font-weight: 700;
+      opacity: 0.85;
+      margin-top: 2px;
+    }
+
+    /* 輪盤下方狀態與快捷提示列 */
+    .stage-footer-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      background: rgba(15, 23, 42, 0.75);
+      border: 1px solid var(--border-subtle);
+      padding: 10px 20px;
+      border-radius: 999px;
+      font-size: 0.92rem;
+    }
+
+    .stat-chip {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--text-muted);
+    }
+
+    .stat-chip strong {
+      color: var(--gold-light);
+      font-size: 1.05rem;
+    }
+
+    .kbd-hint {
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 4px;
+      padding: 1px 6px;
+      font-size: 0.78rem;
+      color: var(--text-main);
+    }
+
+    /* ==========================================================================
+       5. 左側面板：名單匯入與獎項清單設定
+       ========================================================================== */
+    .left-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .tab-bar {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      background: rgba(15, 23, 42, 0.75);
+      padding: 5px;
+      border-radius: var(--radius-md);
+      margin-bottom: 14px;
+    }
+
+    .tab-btn {
+      padding: 8px 10px;
+      border: none;
+      border-radius: var(--radius-sm);
+      background: transparent;
+      color: var(--text-muted);
+      font-weight: 700;
+      font-size: 0.92rem;
+      font-family: inherit;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .tab-btn.active {
+      background: var(--gold-main);
+      color: #0f172a;
+    }
+
+    .tab-content {
+      display: none;
+    }
+
+    .tab-content.active {
+      display: block;
+    }
+
+    .form-group {
+      margin-bottom: 12px;
+    }
+
+    .form-label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.86rem;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+      font-weight: 600;
+    }
+
+    textarea.name-textarea {
+      width: 100%;
+      height: 230px;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      color: var(--text-main);
+      padding: 12px;
+      font-family: inherit;
+      font-size: 0.94rem;
+      line-height: 1.55;
+      resize: vertical;
+    }
+
+    textarea.name-textarea:focus {
+      outline: none;
+      border-color: var(--gold-main);
+    }
+
+    .btn-grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    .input-control,
+    .select-control {
+      width: 100%;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      color: var(--text-main);
+      padding: 8px 11px;
+      font-family: inherit;
+      font-size: 0.92rem;
+    }
+
+    .input-control:focus,
+    .select-control:focus {
+      outline: none;
+      border-color: var(--gold-main);
+    }
+
+    /* 獎項管理列表 */
+    .prize-add-row {
+      display: grid;
+      grid-template-columns: 1fr 72px auto;
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+
+    .prize-list {
+      max-height: 310px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding-right: 4px;
+    }
+
+    .prize-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 9px 12px;
+      background: rgba(15, 23, 42, 0.7);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .prize-item:hover {
+      border-color: var(--gold-main);
+    }
+
+    .prize-item.active {
+      background: rgba(245, 158, 11, 0.16);
+      border-color: var(--gold-main);
+    }
+
+    .prize-item-info {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .prize-item-name {
+      font-weight: 700;
+      font-size: 0.94rem;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      color: var(--text-main);
+    }
+
+    .prize-item-meta {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .prize-item-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .icon-btn {
+      background: rgba(255, 255, 255, 0.08);
+      border: none;
+      color: var(--text-muted);
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.85rem;
+    }
+
+    .icon-btn:hover {
+      background: rgba(239, 68, 68, 0.25);
+      color: #fca5a5;
+    }
+
+    /* ==========================================================================
+       6. 右側面板：即時得獎紀錄榜
+       ========================================================================== */
+    .right-panel {
+      display: flex;
+      flex-direction: column;
+      max-height: calc(100vh - 110px);
+    }
+
+    .winners-list {
+      flex: 1;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding-right: 4px;
+      min-height: 240px;
+    }
+
+    .winner-card {
+      background: linear-gradient(135deg, rgba(30, 41, 59, 0.95), rgba(15, 23, 42, 0.95));
+      border-left: 4px solid var(--gold-main);
+      border-top: 1px solid var(--border-subtle);
+      border-right: 1px solid var(--border-subtle);
+      border-bottom: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      animation: slideInRight 0.3s ease-out;
+    }
+
+    @keyframes slideInRight {
+      from { opacity: 0; transform: translateX(16px); }
+      to { opacity: 1; transform: translateX(0); }
+    }
+
+    .winner-prize-tag {
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--gold-main);
+      margin-bottom: 2px;
+    }
+
+    .winner-person-name {
+      font-size: 1.08rem;
+      font-weight: 800;
+      color: #fff;
+    }
+
+    .winner-time {
+      font-size: 0.74rem;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .empty-state {
+      text-align: center;
+      color: var(--text-muted);
+      padding: 36px 12px;
+      font-size: 0.92rem;
+      line-height: 1.6;
+    }
+
+    /* ==========================================================================
+       7. 中獎慶祝彈出視窗與自訂確認對話框 (無原生 alert/confirm)
+       ========================================================================== */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(5, 8, 17, 0.82);
+      backdrop-filter: blur(8px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 900;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+      animation: fadeIn 0.25s ease;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+
+    .winner-modal {
+      width: 100%;
+      max-width: 540px;
+      background: radial-gradient(circle at 50% 0%, #7f1d1d 0%, #1e293b 65%, #0f172a 100%);
+      border: 3px solid var(--gold-main);
+      border-radius: 24px;
+      padding: 32px 26px;
+      text-align: center;
+      box-shadow: 0 25px 70px rgba(0, 0, 0, 0.85), 0 0 50px rgba(245, 158, 11, 0.45);
+      animation: popScale 0.35s cubic-bezier(0.18, 0.89, 0.32, 1.28);
+      position: relative;
+    }
+
+    @keyframes popScale {
+      from { opacity: 0; transform: scale(0.72); }
+      to { opacity: 1; transform: scale(1); }
+    }
+
+    .modal-congrats {
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: var(--gold-light);
+      letter-spacing: 0.12em;
+      margin-bottom: 10px;
+    }
+
+    .modal-prize-box {
+      display: inline-block;
+      background: rgba(0, 0, 0, 0.38);
+      border: 1px solid var(--gold-main);
+      color: #fde68a;
+      font-size: 1.35rem;
+      font-weight: 800;
+      padding: 8px 22px;
+      border-radius: 999px;
+      margin-bottom: 18px;
+    }
+
+    .modal-winner-name {
+      font-size: clamp(2.2rem, 5vw, 3.4rem);
+      font-weight: 900;
+      color: #ffffff;
+      text-shadow: 0 4px 18px rgba(0, 0, 0, 0.75), 0 0 30px rgba(251, 191, 36, 0.65);
+      margin: 10px 0 24px;
+      word-break: break-word;
+    }
+
+    .modal-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 12px;
+    }
+
+    /* 提示訊息 Toast */
+    .toast-container {
+      position: fixed;
+      bottom: 22px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 1000;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    .toast {
+      background: rgba(15, 23, 42, 0.95);
+      border: 1px solid var(--gold-main);
+      color: #fff;
+      padding: 10px 20px;
+      border-radius: 999px;
+      font-size: 0.92rem;
+      font-weight: 600;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+      animation: toastUp 0.25s ease;
+    }
+
+    @keyframes toastUp {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* 捲軸美化 */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.4);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.35);
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: var(--gold-main);
+    }
+  </style>
+</head>
+<body>
+  <div class="bg-stars"></div>
+  <canvas id="confettiCanvas"></canvas>
+
+  <!-- ========================================================================
+       頂部功能導覽列
+       ======================================================================== -->
+  <header>
+    <div class="brand-box">
+      <div class="brand-icon">🏆</div>
+      <div>
+        <input
+          type="text"
+          id="eventTitleInput"
+          class="event-title-input"
+          value="2026 年度盛會幸運大抽獎"
+          title="點擊可直接修改活動主標題"
+          aria-label="活動主標題"
+        />
+      </div>
+    </div>
+
+    <div class="top-actions">
+      <button type="button" class="btn" id="soundToggleBtn" title="開啟或關閉輪盤音效">
+        🔊 音效：開啟
+      </button>
+      <button type="button" class="btn btn-gold" id="stageModeBtn" title="隱藏左側名單設定面板，適合大螢幕投影">
+        🖥️ 投影舞台模式
+      </button>
+      <button type="button" class="btn" id="fullscreenBtn" title="切換瀏覽器全螢幕">
+        ⛶ 全螢幕
+      </button>
+    </div>
+  </header>
+
+  <!-- ========================================================================
+       主工作區
+       ======================================================================== -->
+  <main class="main-layout">
+    <!-- 左側設定面板：大量名單與獎項管理 -->
+    <aside class="left-panel">
+      <section class="panel-card">
+        <div class="tab-bar">
+          <button type="button" class="tab-btn active" data-tab="participantsTab">👥 抽獎名單</button>
+          <button type="button" class="tab-btn" data-tab="prizesTab">🎁 獎項清單</button>
+        </div>
+
+        <!-- 分頁 1：大量名單匯入與管理 -->
+        <div id="participantsTab" class="tab-content active">
+          <div class="form-group">
+            <div class="form-label">
+              <span>名單內容（一行一筆，支援上千筆）</span>
+              <span id="rawLineCountBadge" style="color: var(--gold-light);">共 0 筆</span>
+            </div>
+            <textarea
+              id="namesTextarea"
+              class="name-textarea"
+              placeholder="請直接從 Excel 或 Google 試算表複製整欄貼上，一行一個名字...&#10;例如：&#10;王小明 - 業務部&#10;林美玲 - 研發部&#10;陳建宏 - 行銷部"
+            ></textarea>
+          </div>
+
+          <div class="btn-grid-2">
+            <label class="btn btn-sm" style="cursor: pointer;">
+              📂 匯入 CSV / TXT
+              <input type="file" id="fileImportInput" accept=".csv,.txt" style="display: none;" />
+            </label>
+            <button type="button" class="btn btn-sm" id="dedupeBtn">🧹 去除重複名單</button>
+            <button type="button" class="btn btn-sm" id="shuffleBtn">🔀 隨機打亂順序</button>
+            <button type="button" class="btn btn-sm" id="sampleDataBtn">✨ 載入測試名單</button>
+          </div>
+
+          <hr style="border: none; border-top: 1px solid var(--border-subtle); margin: 14px 0;" />
+
+          <div class="form-group">
+            <label class="form-label" for="spinDurationSelect">⏱️ 輪盤轉動時間</label>
+            <select id="spinDurationSelect" class="select-control">
+              <option value="3">3 秒（快速節奏）</option>
+              <option value="5" selected>5 秒（標準晚宴推薦）</option>
+              <option value="8">8 秒（大獎緊張懸疑）</option>
+              <option value="12">12 秒（終極頭獎加長版）</option>
+            </select>
+          </div>
+
+          <div class="form-group" style="margin-bottom: 0;">
+            <label style="display: flex; align-items: center; gap: 8px; font-size: 0.88rem; cursor: pointer;">
+              <input type="checkbox" id="autoRemoveWinnerChk" checked style="accent-color: var(--gold-main); width: 16px; height: 16px;" />
+              <span>預設「確認中獎後自動從名單移除」</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- 分頁 2：多組獎項預設清單 -->
+        <div id="prizesTab" class="tab-content">
+          <div class="form-label">
+            <span>新增獎項（切換時自動更新上方看板）</span>
+          </div>
+          <div class="prize-add-row">
+            <input type="text" id="newPrizeNameInput" class="input-control" placeholder="獎項名稱（如：頭獎 iPhone）" />
+            <input type="number" id="newPrizeCountInput" class="input-control" value="1" min="1" max="999" title="獎項名額" />
+            <button type="button" class="btn btn-gold btn-sm" id="addPrizeBtn">＋新增</button>
+          </div>
+
+          <div class="prize-list" id="prizeListContainer"></div>
+        </div>
+      </section>
+
+      <!-- 資料安全重置區 -->
+      <section class="panel-card" style="padding: 14px 18px;">
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px;">
+          <span style="font-size: 0.84rem; color: var(--text-muted);">💾 資料自動儲存於本機瀏覽器</span>
+          <button type="button" class="btn btn-crimson btn-sm" id="resetAllBtn">重置全部</button>
+        </div>
+      </section>
+    </aside>
+
+    <!-- 中央核心輪盤舞台 -->
+    <section class="center-stage">
+      <!-- 超醒目目前抽獎獎項看板 -->
+      <div class="prize-banner">
+        <div class="prize-banner-top">
+          <span class="prize-badge">🎯 目前正在抽出獎項</span>
+          <span class="prize-quota-pill" id="prizeQuotaDisplay">名額進度：<strong>0 / 1</strong></span>
+        </div>
+
+        <input
+          type="text"
+          id="currentPrizeInput"
+          class="current-prize-display"
+          value="【頭獎】雙人日本東京來回機票"
+          title="點擊可直接修改目前正在抽的獎項名稱"
+          aria-label="目前正在抽的獎項名稱"
+        />
+
+        <div class="prize-quick-switch">
+          <select id="quickPrizeSelect" class="prize-select" aria-label="快速切換預設獎項"></select>
+          <button type="button" class="btn btn-gold btn-sm" id="nextPrizeBtn">⏭️ 切換下一獎項</button>
+        </div>
+      </div>
+
+      <!-- Canvas 幸運輪盤 -->
+      <div class="wheel-wrapper">
+        <canvas id="wheelCanvas"></canvas>
+
+        <!-- 高對比金色指針 (位於右側 3 點鐘方向) -->
+        <svg class="wheel-pointer" id="wheelPointer" viewBox="0 0 60 50" aria-hidden="true">
+          <defs>
+            <linearGradient id="ptrGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#fef08a" />
+              <stop offset="50%" stop-color="#f59e0b" />
+              <stop offset="100%" stop-color="#b45309" />
+            </linearGradient>
+          </defs>
+          <polygon points="4,25 46,6 40,25 46,44" fill="url(#ptrGrad)" stroke="#ffffff" stroke-width="2.5" stroke-linejoin="round" />
+          <circle cx="44" cy="25" r="7" fill="#dc2626" stroke="#fef3c7" stroke-width="2" />
+        </svg>
+
+        <!-- 中央開始抽獎按鈕 -->
+        <button type="button" class="spin-center-btn" id="spinBtn">
+          <span>開始抽獎</span>
+          <span class="spin-center-sub">SPIN</span>
+        </button>
+      </div>
+
+      <!-- 輪盤底部即時統計與快捷鍵說明 -->
+      <div class="stage-footer-bar">
+        <div class="stat-chip">待抽人數：<strong id="remainingCountText">0</strong> 人</div>
+        <span style="color: var(--border-subtle);">|</span>
+        <div class="stat-chip">已中獎：<strong id="winnersCountText">0</strong> 人</div>
+        <span style="color: var(--border-subtle);">|</span>
+        <div class="stat-chip">快捷鍵：<span class="kbd-hint">Space</span> 或 <span class="kbd-hint">Enter</span> 開始</div>
+      </div>
+    </section>
+
+    <!-- 右側即時得獎紀錄榜 -->
+    <aside class="panel-card right-panel">
+      <div class="panel-header">
+        <h2 class="panel-title">🏅 得獎紀錄榜 (<span id="winnerBadgeCount">0</span>)</h2>
+        <button type="button" class="btn btn-success btn-sm" id="exportWinnersBtn">📥 匯出 CSV</button>
+      </div>
+
+      <div class="winners-list" id="winnersListContainer">
+        <div class="empty-state">尚無得獎紀錄<br />按下中央「開始抽獎」抽出第一位幸運兒！</div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- ========================================================================
+       中獎結果華麗彈出視窗
+       ======================================================================== -->
+  <div class="modal-backdrop" id="winnerModalBackdrop" role="dialog" aria-modal="true">
+    <div class="winner-modal">
+      <div class="modal-congrats">🎊 恭喜幸運得獎者 🎊</div>
+      <div class="modal-prize-box" id="modalPrizeName">【頭獎】雙人來回機票</div>
+      <div class="modal-winner-name" id="modalWinnerName">王小明</div>
+
+      <div class="modal-actions">
+        <button type="button" class="btn btn-gold" id="confirmRemoveBtn" style="font-size: 1.02rem; padding: 12px 22px;">
+          ✅ 確認中獎並移除名單
+        </button>
+        <button type="button" class="btn" id="keepNameBtn" style="padding: 12px 18px;">
+          🔄 保留名單（可重複中獎）
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================================
+       自訂確認對話框 (取代 window.confirm)
+       ======================================================================== -->
+  <div class="modal-backdrop" id="confirmDialogBackdrop" role="dialog" aria-modal="true">
+    <div class="winner-modal" style="max-width: 420px; background: var(--bg-card-solid); border-width: 2px;">
+      <div class="modal-congrats" id="confirmDialogTitle" style="font-size: 1.2rem;">⚠️ 確認操作</div>
+      <p id="confirmDialogMessage" style="color: var(--text-main); margin: 14px 0 24px; line-height: 1.6;"></p>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-crimson" id="confirmDialogOkBtn">確定執行</button>
+        <button type="button" class="btn" id="confirmDialogCancelBtn">取消</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast 通知容器 -->
+  <div class="toast-container" id="toastContainer"></div>
+
+  <!-- ========================================================================
+       JavaScript 核心應用程式邏輯
+       ======================================================================== -->
+  <script>
+    (function () {
+      'use strict';
+
+      /* ----------------------------------------------------------------------
+         1. 狀態管理與預設資料
+         ---------------------------------------------------------------------- */
+      const STORAGE_KEY = 'lucky_wheel_pro_state_v1';
+
+      // 晚宴高質感配色盤 (深紅、琥珀金、寶石藍、翡翠綠、紫羅蘭交替)
+      const WHEEL_COLORS = [
+        { bg: '#b91c1c', text: '#fef3c7' }, // 皇家紅
+        { bg: '#d97706', text: '#0f172a' }, // 璀璨金
+        { bg: '#1e3a8a', text: '#f8fafc' }, // 深海藍
+        { bg: '#047857', text: '#ecfdf5' }, // 翡翠綠
+        { bg: '#7c2d12', text: '#fde68a' }, // 琥珀棕
+        { bg: '#4338ca', text: '#eef2ff' }, // 靛紫藍
+        { bg: '#991b1b', text: '#ffffff' }, // 緋紅
+        { bg: '#b45309', text: '#fef9c3' }  // 暖金
+      ];
+
+      const DEFAULT_PRIZES = [
+        { id: 'p1', name: '【頭獎】雙人日本東京來回機票', count: 1 },
+        { id: 'p2', name: '【二獎】iPhone 17 Pro 256GB', count: 2 },
+        { id: 'p3', name: '【三獎】Dyson 無線吸塵器', count: 3 },
+        { id: 'p4', name: '【幸運獎】百貨禮券 3,000 元', count: 5 },
+        { id: 'p5', name: '【現場加碼獎】現金紅包 6,000 元', count: 1 }
+      ];
+
+      const DEFAULT_NAMES = [
+        '陳冠宇 - 研發部', '林雅婷 - 行銷部', '黃志明 - 業務一部', '張淑芬 - 財務部',
+        '李建宏 - 產品設計部', '王怡君 - 人資部', '吳宗翰 - 資訊工程部', '劉佳穎 - 客服中心',
+        '蔡明哲 - 業務二部', '楊佩珊 - 營運管理部', '許家豪 - 技術支援部', '鄭宇晴 - 品牌公關部',
+        '謝承恩 - 採購部', '郭思妤 - 法務室', '洪偉哲 - 數據分析組', '邱郁雯 - 總經理室'
+      ];
+
+      let state = {
+        eventTitle: '2026 年度盛會幸運大抽獎',
+        participants: [...DEFAULT_NAMES],
+        prizes: JSON.parse(JSON.stringify(DEFAULT_PRIZES)),
+        currentPrizeId: 'p1',
+        currentPrizeCustomName: '【頭獎】雙人日本東京來回機票',
+        winners: [], // { id, name, prizeName, prizeId, timestamp }
+        spinDuration: 5,
+        autoRemoveWinner: true,
+        soundEnabled: true,
+        stageMode: false
+      };
+
+      // 輪盤物理動畫狀態
+      let currentAngle = 0; // 目前旋轉弧度
+      let isSpinning = false;
+      let pendingWinnerIndex = -1;
+      let lastTickSegment = -1;
+
+      /* ----------------------------------------------------------------------
+         2. DOM 元素參照
+         ---------------------------------------------------------------------- */
+      const els = {
+        eventTitleInput: document.getElementById('eventTitleInput'),
+        soundToggleBtn: document.getElementById('soundToggleBtn'),
+        stageModeBtn: document.getElementById('stageModeBtn'),
+        fullscreenBtn: document.getElementById('fullscreenBtn'),
+        namesTextarea: document.getElementById('namesTextarea'),
+        rawLineCountBadge: document.getElementById('rawLineCountBadge'),
+        fileImportInput: document.getElementById('fileImportInput'),
+        dedupeBtn: document.getElementById('dedupeBtn'),
+        shuffleBtn: document.getElementById('shuffleBtn'),
+        sampleDataBtn: document.getElementById('sampleDataBtn'),
+        spinDurationSelect: document.getElementById('spinDurationSelect'),
+        autoRemoveWinnerChk: document.getElementById('autoRemoveWinnerChk'),
+        newPrizeNameInput: document.getElementById('newPrizeNameInput'),
+        newPrizeCountInput: document.getElementById('newPrizeCountInput'),
+        addPrizeBtn: document.getElementById('addPrizeBtn'),
+        prizeListContainer: document.getElementById('prizeListContainer'),
+        resetAllBtn: document.getElementById('resetAllBtn'),
+        currentPrizeInput: document.getElementById('currentPrizeInput'),
+        prizeQuotaDisplay: document.getElementById('prizeQuotaDisplay'),
+        quickPrizeSelect: document.getElementById('quickPrizeSelect'),
+        nextPrizeBtn: document.getElementById('nextPrizeBtn'),
+        wheelCanvas: document.getElementById('wheelCanvas'),
+        wheelPointer: document.getElementById('wheelPointer'),
+        spinBtn: document.getElementById('spinBtn'),
+        remainingCountText: document.getElementById('remainingCountText'),
+        winnersCountText: document.getElementById('winnersCountText'),
+        winnerBadgeCount: document.getElementById('winnerBadgeCount'),
+        winnersListContainer: document.getElementById('winnersListContainer'),
+        exportWinnersBtn: document.getElementById('exportWinnersBtn'),
+        winnerModalBackdrop: document.getElementById('winnerModalBackdrop'),
+        modalPrizeName: document.getElementById('modalPrizeName'),
+        modalWinnerName: document.getElementById('modalWinnerName'),
+        confirmRemoveBtn: document.getElementById('confirmRemoveBtn'),
+        keepNameBtn: document.getElementById('keepNameBtn'),
+        confirmDialogBackdrop: document.getElementById('confirmDialogBackdrop'),
+        confirmDialogTitle: document.getElementById('confirmDialogTitle'),
+        confirmDialogMessage: document.getElementById('confirmDialogMessage'),
+        confirmDialogOkBtn: document.getElementById('confirmDialogOkBtn'),
+        confirmDialogCancelBtn: document.getElementById('confirmDialogCancelBtn'),
+        toastContainer: document.getElementById('toastContainer'),
+        confettiCanvas: document.getElementById('confettiCanvas')
+      };
+
+      /* ----------------------------------------------------------------------
+         3. Web Audio API 離線合成音效引擎 (指針撥動聲 & 中獎歡呼和弦)
+         ---------------------------------------------------------------------- */
+      let audioCtx = null;
+
+      function ensureAudioContext() {
+        if (!audioCtx) {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          if (AudioContextClass) {
+            audioCtx = new AudioContextClass();
+          }
+        }
+        if (audioCtx && audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+      }
+
+      // 播放指針經過釘子的清脆「噠」聲
+      function playTickSound() {
+        if (!state.soundEnabled) return;
+        try {
+          ensureAudioContext();
+          if (!audioCtx) return;
+
+          const now = audioCtx.currentTime;
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(920, now);
+          osc.frequency.exponentialRampToValueAtTime(260, now + 0.045);
+
+          gain.gain.setValueAtTime(0.22, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+
+          osc.start(now);
+          osc.stop(now + 0.05);
+        } catch (e) {
+          // 忽略瀏覽器音訊限制錯誤
+        }
+      }
+
+      // 播放中獎華麗勝利號角音效
+      function playWinFanfare() {
+        if (!state.soundEnabled) return;
+        try {
+          ensureAudioContext();
+          if (!audioCtx) return;
+
+          const notes = [523.25, 659.25, 783.99, 1046.50, 1318.51]; // C5, E5, G5, C6, E6
+          const now = audioCtx.currentTime;
+
+          notes.forEach((freq, idx) => {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            const startTime = now + idx * 0.09;
+            const duration = idx === notes.length - 1 ? 0.75 : 0.25;
+
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, startTime);
+
+            gain.gain.setValueAtTime(0.001, startTime);
+            gain.gain.linearRampToValueAtTime(0.24, startTime + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.001, startTime + duration);
+
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+
+            osc.start(startTime);
+            osc.stop(startTime + duration + 0.02);
+          });
+        } catch (e) {
+          // 忽略音訊錯誤
+        }
+      }
+
+      /* ----------------------------------------------------------------------
+         4. 提示訊息與自訂確認視窗工具
+         ---------------------------------------------------------------------- */
+      function showToast(msg) {
+        const el = document.createElement('div');
+        el.className = 'toast';
+        el.textContent = msg;
+        els.toastContainer.appendChild(el);
+        setTimeout(() => {
+          el.style.opacity = '0';
+          el.style.transition = 'opacity 0.25s';
+          setTimeout(() => el.remove(), 260);
+        }, 2600);
+      }
+
+      function showConfirmDialog(title, message) {
+        return new Promise((resolve) => {
+          els.confirmDialogTitle.textContent = title;
+          els.confirmDialogMessage.textContent = message;
+          els.confirmDialogBackdrop.classList.add('open');
+
+          const cleanup = (result) => {
+            els.confirmDialogBackdrop.classList.remove('open');
+            els.confirmDialogOkBtn.onclick = null;
+            els.confirmDialogCancelBtn.onclick = null;
+            resolve(result);
+          };
+
+          els.confirmDialogOkBtn.onclick = () => cleanup(true);
+          els.confirmDialogCancelBtn.onclick = () => cleanup(false);
+        });
+      }
+
+      /* ----------------------------------------------------------------------
+         5. LocalStorage 持久化儲存
+         ---------------------------------------------------------------------- */
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (e) {
+          console.warn('無法儲存至 localStorage:', e);
+        }
+      }
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            state = { ...state, ...parsed };
+          }
+        } catch (e) {
+          console.warn('讀取 localStorage 失敗，使用預設資料:', e);
+        }
+      }
+
+      /* ----------------------------------------------------------------------
+         6. Canvas 高效能輪盤繪製引擎 (支援 1 ~ 5,000+ 筆大量名單不卡頓)
+         ---------------------------------------------------------------------- */
+      function resizeWheelCanvas() {
+        const wrapper = els.wheelCanvas.parentElement;
+        const size = Math.min(wrapper.clientWidth, wrapper.clientHeight) || 520;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        els.wheelCanvas.width = size * dpr;
+        els.wheelCanvas.height = size * dpr;
+        drawWheel();
+      }
+
+      function drawWheel() {
+        const canvas = els.wheelCanvas;
+        const ctx = canvas.getContext('2d');
+        const width = canvas.width;
+        const height = canvas.height;
+        const cx = width / 2;
+        const cy = height / 2;
+        const radius = Math.min(cx, cy) - 6;
+
+        ctx.clearRect(0, 0, width, height);
+
+        const list = state.participants;
+        const total = list.length;
+
+        // 若名單為空，繪製提示圓盤
+        if (total === 0) {
+          ctx.beginPath();
+          ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+          ctx.fillStyle = '#1e293b';
+          ctx.fill();
+          ctx.lineWidth = 4;
+          ctx.strokeStyle = '#f59e0b';
+          ctx.stroke();
+
+          ctx.fillStyle = '#fde68a';
+          ctx.font = `bold ${Math.round(radius * 0.09)}px sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('請先於左側匯入抽獎名單', cx, cy - radius * 0.35);
+          return;
+        }
+
+        // 效能最佳化策略：
+        // 當名單超過 180 筆時，視覺扇區最多抽樣繪製 120 格，確保 60fps 絲滑流暢；
+        // 抽獎運算仍 100% 採用完整名單陣列等機率隨機抽取！
+        const MAX_VISUAL_SLICES = 120;
+        const isHighDensity = total > MAX_VISUAL_SLICES;
+        const sliceCount = isHighDensity ? MAX_VISUAL_SLICES : total;
+        const arcStep = (Math.PI * 2) / sliceCount;
+
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(currentAngle);
+
+        // 計算文字大小
+        const fontSize = Math.max(10, Math.min(24, Math.round((radius * 0.72) / Math.max(sliceCount * 0.38, 12))));
+        ctx.font = `700 ${fontSize}px "PingFang TC", "Microsoft JhengHei", sans-serif`;
+        ctx.textBaseline = 'middle';
+        ctx.textAlign = 'right';
+
+        for (let i = 0; i < sliceCount; i++) {
+          const startAngle = i * arcStep;
+          const endAngle = startAngle + arcStep;
+          const colorSet = WHEEL_COLORS[i % WHEEL_COLORS.length];
+
+          // 繪製扇區
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.arc(0, 0, radius, startAngle, endAngle);
+          ctx.closePath();
+          ctx.fillStyle = colorSet.bg;
+          ctx.fill();
+
+          // 扇區分隔線 (數量太多時細化線條避免黑成一片)
+          if (sliceCount <= 100) {
+            ctx.lineWidth = sliceCount > 50 ? 0.8 : 1.6;
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+            ctx.stroke();
+          }
+
+          // 繪製參加者姓名 (超過 90 格則間隔顯示文字保持清晰)
+          const showLabel = sliceCount <= 90 || i % 2 === 0;
+          if (showLabel) {
+            const sampleIdx = isHighDensity ? Math.floor((i / sliceCount) * total) : i;
+            let label = list[sampleIdx] || '';
+            if (label.length > 12) {
+              label = label.slice(0, 11) + '…';
+            }
+
+            ctx.save();
+            ctx.rotate(startAngle + arcStep / 2);
+            ctx.fillStyle = colorSet.text;
+            ctx.fillText(label, radius - 18, 0);
+            ctx.restore();
+          }
+        }
+
+        // 外圈裝飾金色邊框與釘子點
+        ctx.beginPath();
+        ctx.arc(0, 0, radius - 2, 0, Math.PI * 2);
+        ctx.lineWidth = 5;
+        ctx.strokeStyle = '#fbbf24';
+        ctx.stroke();
+
+        const pegCount = Math.min(sliceCount, 36);
+        const pegStep = (Math.PI * 2) / pegCount;
+        for (let p = 0; p < pegCount; p++) {
+          const a = p * pegStep;
+          const px = Math.cos(a) * (radius - 7);
+          const py = Math.sin(a) * (radius - 7);
+          ctx.beginPath();
+          ctx.arc(px, py, 3.2, 0, Math.PI * 2);
+          ctx.fillStyle = '#ffffff';
+          ctx.fill();
+        }
+
+        ctx.restore();
+      }
+
+      /* ----------------------------------------------------------------------
+         7. 輪盤轉動與精準中獎計算
+         ---------------------------------------------------------------------- */
+      function startSpin() {
+        if (isSpinning) return;
+
+        const total = state.participants.length;
+        if (total === 0) {
+          showToast('⚠️ 目前待抽名單為空，請先匯入名單！');
+          return;
+        }
+
+        ensureAudioContext();
+        isSpinning = true;
+        els.spinBtn.disabled = true;
+
+        // 1. 使用密碼學等級亂數 (crypto.getRandomValues) 嚴格等機率選出得獎索引
+        let winIdx = 0;
+        if (window.crypto && window.crypto.getRandomValues) {
+          const array = new Uint32Array(1);
+          window.crypto.getRandomValues(array);
+          winIdx = array[0] % total;
+        } else {
+          winIdx = Math.floor(Math.random() * total);
+        }
+        pendingWinnerIndex = winIdx;
+
+        // 2. 計算目標停止角度 (指針位於右側 0 弧度處)
+        // 若未超過 120 格，精準對齊該得獎者的扇區中心；若為超大量抽樣模式，對齊對應視覺扇區
+        const visualSlices = Math.min(total, 120);
+        const visualIdx = total <= 120 ? winIdx : Math.floor((winIdx / total) * visualSlices);
+        const arcStep = (Math.PI * 2) / visualSlices;
+
+        // 在該扇區內加入隨機偏移 (20% ~ 80% 區間)，避免每次都停在正中間顯得生硬
+        const randomOffsetInSlice = (0.2 + Math.random() * 0.6) * arcStep;
+        const targetSectorAngle = visualIdx * arcStep + randomOffsetInSlice;
+
+        // 我們希望旋轉結束時 (currentAngle + targetSectorAngle) % 2π === 0 (對準右側指針)
+        const desiredFinalMod = (Math.PI * 2 - (targetSectorAngle % (Math.PI * 2))) % (Math.PI * 2);
+        const currentMod = ((currentAngle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+        let deltaAngle = desiredFinalMod - currentMod;
+        if (deltaAngle <= 0) deltaAngle += Math.PI * 2;
+
+        // 根據設定秒數決定旋轉圈數 (每秒約 1.8 ~ 2.2 圈)
+        const durationMs = state.spinDuration * 1000;
+        const extraSpins = Math.max(5, Math.round(state.spinDuration * 1.8)) * Math.PI * 2;
+        const startAngle = currentAngle;
+        const totalRotation = extraSpins + deltaAngle;
+        const startTime = performance.now();
+
+        lastTickSegment = -1;
+
+        function animate(now) {
+          const elapsed = now - startTime;
+          const progress = Math.min(elapsed / durationMs, 1);
+
+          // 五次方緩出曲線 (Quintic Ease-Out)：起步迅猛，尾段超長平滑減速增加緊張感
+          const easeOut = 1 - Math.pow(1 - progress, 5);
+          currentAngle = startAngle + totalRotation * easeOut;
+
+          // 偵測指針撥動並觸發音效與指針跳動動畫
+          const currentSeg = Math.floor((currentAngle / (Math.PI * 2)) * visualSlices);
+          if (currentSeg !== lastTickSegment) {
+            lastTickSegment = currentSeg;
+            playTickSound();
+            els.wheelPointer.classList.add('tick');
+            clearTimeout(els.wheelPointer._tickTimer);
+            els.wheelPointer._tickTimer = setTimeout(() => {
+              els.wheelPointer.classList.remove('tick');
+            }, 55);
+          }
+
+          drawWheel();
+
+          if (progress < 1) {
+            requestAnimationFrame(animate);
+          } else {
+            isSpinning = false;
+            els.spinBtn.disabled = false;
+            onSpinFinished();
+          }
+        }
+
+        requestAnimationFrame(animate);
+      }
+
+      function onSpinFinished() {
+        const winnerName = state.participants[pendingWinnerIndex];
+        const prizeName = els.currentPrizeInput.value.trim() || '幸運大獎';
+
+        playWinFanfare();
+        launchConfetti();
+
+        els.modalPrizeName.textContent = prizeName;
+        els.modalWinnerName.textContent = winnerName;
+        els.winnerModalBackdrop.classList.add('open');
+
+        // 依使用者偏好突出主要按鈕
+        if (state.autoRemoveWinner) {
+          els.confirmRemoveBtn.classList.add('btn-gold');
+        }
+      }
+
+      function finalizeWinner(removeFromPool) {
+        if (pendingWinnerIndex < 0 || pendingWinnerIndex >= state.participants.length) {
+          els.winnerModalBackdrop.classList.remove('open');
+          return;
+        }
+
+        const winnerName = state.participants[pendingWinnerIndex];
+        const prizeName = els.currentPrizeInput.value.trim() || '幸運大獎';
+
+        // 寫入得獎紀錄
+        const now = new Date();
+        const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
+
+        state.winners.unshift({
+          id: 'w_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          name: winnerName,
+          prizeName: prizeName,
+          prizeId: state.currentPrizeId,
+          timestamp: timeStr
+        });
+
+        // 若選擇移除，則從待抽名單刪除
+        if (removeFromPool) {
+          state.participants.splice(pendingWinnerIndex, 1);
+          els.namesTextarea.value = state.participants.join('\n');
+          showToast(`🎉 已記錄得獎者「${winnerName}」並從待抽名單移除`);
+        } else {
+          showToast(`🎉 已記錄得獎者「${winnerName}」（保留於名單中）`);
+        }
+
+        pendingWinnerIndex = -1;
+        els.winnerModalBackdrop.classList.remove('open');
+
+        saveState();
+        renderAll();
+      }
+
+      /* ----------------------------------------------------------------------
+         8. 五彩紙屑 Confetti 慶祝動畫
+         ---------------------------------------------------------------------- */
+      let confettiParticles = [];
+      let confettiAnimId = null;
+
+      function launchConfetti() {
+        const canvas = els.confettiCanvas;
+        const ctx = canvas.getContext('2d');
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+
+        const colors = ['#fbbf24', '#ef4444', '#10b981', '#3b82f6', '#f472b6', '#ffffff'];
+        confettiParticles = [];
+
+        for (let i = 0; i < 150; i++) {
+          confettiParticles.push({
+            x: canvas.width * 0.5 + (Math.random() - 0.5) * 240,
+            y: canvas.height * 0.45,
+            vx: (Math.random() - 0.5) * 18,
+            vy: -Math.random() * 16 - 4,
+            size: Math.random() * 9 + 5,
+            color: colors[Math.floor(Math.random() * colors.length)],
+            rotation: Math.random() * 360,
+            vRot: (Math.random() - 0.5) * 14,
+            gravity: 0.35 + Math.random() * 0.15
+          });
+        }
+
+        if (confettiAnimId) cancelAnimationFrame(confettiAnimId);
+
+        function renderConfetti() {
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          let activeCount = 0;
+
+          confettiParticles.forEach((p) => {
+            p.x += p.vx;
+            p.y += p.vy;
+            p.vy += p.gravity;
+            p.vx *= 0.99;
+            p.rotation += p.vRot;
+
+            if (p.y < canvas.height + 30) {
+              activeCount++;
+              ctx.save();
+              ctx.translate(p.x, p.y);
+              ctx.rotate((p.rotation * Math.PI) / 180);
+              ctx.fillStyle = p.color;
+              ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.6);
+              ctx.restore();
+            }
+          });
+
+          if (activeCount > 0) {
+            confettiAnimId = requestAnimationFrame(renderConfetti);
+          } else {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+          }
+        }
+
+        renderConfetti();
+      }
+
+      /* ----------------------------------------------------------------------
+         9. 名單處理工具 (自動解析、去重、洗牌、檔案匯入 UTF-8/Big5 偵測)
+         ---------------------------------------------------------------------- */
+      function syncParticipantsFromTextarea() {
+        const lines = els.namesTextarea.value
+          .split(/\r?\n/)
+          .map((line) => line.trim())
+          .filter((line) => line.length > 0);
+
+        state.participants = lines;
+        saveState();
+        updateStatsAndWheel();
+      }
+
+      function handleFileImport(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = function (e) {
+          const buffer = e.target.result;
+          let text = '';
+
+          // 先嘗試以嚴格 UTF-8 解碼，若失敗（常見於台灣 Excel 匯出的 Big5 CSV）則自動切換 Big5
+          try {
+            const utf8Decoder = new TextDecoder('utf-8', { fatal: true });
+            text = utf8Decoder.decode(buffer);
+          } catch (err) {
+            const big5Decoder = new TextDecoder('big5');
+            text = big5Decoder.decode(buffer);
+          }
+
+          // 解析 CSV 或 TXT 每一行 (若為多欄 CSV，自動將非空欄位以 " - " 串接)
+          const importedLines = text
+            .split(/\r?\n/)
+            .map((row) => {
+              const cols = row
+                .split(',')
+                .map((c) => c.replace(/^["']|["']$/g, '').trim())
+                .filter(Boolean);
+              return cols.join(' - ');
+            })
+            .filter((line) => line.length > 0);
+
+          if (importedLines.length === 0) {
+            showToast('⚠️ 檔案中沒有讀取到有效名單');
+            return;
+          }
+
+          // 詢問要覆蓋還是附加（若目前已有預設名單則直接詢問）
+          const existing = state.participants;
+          if (existing.length > 0) {
+            showConfirmDialog(
+              '📂 匯入名單方式',
+              `已讀取 ${importedLines.length} 筆名單。請問要「覆蓋」現有名單（按確定），還是「附加」在現有名單後方（按取消）？`
+            ).then((replace) => {
+              if (replace) {
+                state.participants = importedLines;
+              } else {
+                state.participants = [...existing, ...importedLines];
+              }
+              els.namesTextarea.value = state.participants.join('\n');
+              saveState();
+              updateStatsAndWheel();
+              showToast(`✅ 成功匯入 ${importedLines.length} 筆名單！`);
+            });
+          } else {
+            state.participants = importedLines;
+            els.namesTextarea.value = state.participants.join('\n');
+            saveState();
+            updateStatsAndWheel();
+            showToast(`✅ 成功匯入 ${importedLines.length} 筆名單！`);
+          }
+        };
+
+        reader.readAsArrayBuffer(file);
+        event.target.value = ''; // 重置 input 允許重複選同檔
+      }
+
+      /* ----------------------------------------------------------------------
+         10. 獎項清單管理與得獎紀錄匯出
+         ---------------------------------------------------------------------- */
+      function selectPrize(prizeId) {
+        const found = state.prizes.find((p) => p.id === prizeId);
+        if (!found) return;
+
+        state.currentPrizeId = found.id;
+        state.currentPrizeCustomName = found.name;
+        els.currentPrizeInput.value = found.name;
+
+        saveState();
+        renderPrizeControls();
+      }
+
+      function switchToNextPrize() {
+        if (state.prizes.length === 0) {
+          showToast('目前沒有預設獎項清單，可直接點擊上方標題輸入獎項名稱');
+          return;
+        }
+        const idx = state.prizes.findIndex((p) => p.id === state.currentPrizeId);
+        const nextIdx = (idx + 1) % state.prizes.length;
+        selectPrize(state.prizes[nextIdx].id);
+        showToast(`🎯 已切換獎項：${state.prizes[nextIdx].name}`);
+      }
+
+      function exportWinnersCSV() {
+        if (state.winners.length === 0) {
+          showToast('⚠️ 目前尚無得獎紀錄可匯出');
+          return;
+        }
+
+        // 加上 UTF-8 BOM (\uFEFF) 確保台灣繁體中文 Excel 開啟完全不亂碼
+        let csv = '\uFEFF序號,獎項名稱,得獎者姓名,抽出時間\n';
+        // 依抽出先後順序匯出
+        const chronological = [...state.winners].reverse();
+        chronological.forEach((w, index) => {
+          const safePrize = `"${String(w.prizeName).replace(/"/g, '""')}"`;
+          const safeName = `"${String(w.name).replace(/"/g, '""')}"`;
+          csv += `${index + 1},${safePrize},${safeName},${w.timestamp}\n`;
+        });
+
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        const dateTag = new Date().toISOString().slice(0, 10);
+
+        link.href = url;
+        link.download = `得獎名單_${dateTag}.csv`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+
+        showToast('📥 已匯出得獎名單 CSV 檔案！');
+      }
+
+      /* ----------------------------------------------------------------------
+         11. 畫面渲染更新函式
+         ---------------------------------------------------------------------- */
+      function updateStatsAndWheel() {
+        const count = state.participants.length;
+        els.rawLineCountBadge.textContent = `共 ${count.toLocaleString()} 筆`;
+        els.remainingCountText.textContent = count.toLocaleString();
+        els.winnersCountText.textContent = state.winners.length.toLocaleString();
+        els.winnerBadgeCount.textContent = state.winners.length.toLocaleString();
+        drawWheel();
+      }
+
+      function renderPrizeControls() {
+        // 更新快速切換下拉選單
+        els.quickPrizeSelect.innerHTML = '';
+        state.prizes.forEach((p) => {
+          const wonForThis = state.winners.filter((w) => w.prizeName === p.name).length;
+          const opt = document.createElement('option');
+          opt.value = p.id;
+          opt.textContent = `${p.name} (${wonForThis}/${p.count}名)`;
+          if (p.id === state.currentPrizeId) opt.selected = true;
+          els.quickPrizeSelect.appendChild(opt);
+        });
+
+        // 更新上方看板名額進度
+        const activePrize = state.prizes.find((p) => p.id === state.currentPrizeId);
+        const currentTitle = els.currentPrizeInput.value.trim();
+        const wonCount = state.winners.filter((w) => w.prizeName === currentTitle).length;
+
+        if (activePrize && activePrize.name === currentTitle) {
+          els.prizeQuotaDisplay.innerHTML = `已抽出 / 總名額：<strong>${wonCount} / ${activePrize.count}</strong> 名`;
+        } else {
+          els.prizeQuotaDisplay.innerHTML = `本獎項已抽出：<strong>${wonCount}</strong> 名`;
+        }
+
+        // 更新左側獎項管理列表
+        els.prizeListContainer.innerHTML = '';
+        state.prizes.forEach((p) => {
+          const wonForThis = state.winners.filter((w) => w.prizeName === p.name).length;
+          const item = document.createElement('div');
+          item.className = 'prize-item' + (p.id === state.currentPrizeId ? ' active' : '');
+
+          item.innerHTML = `
+            <div class="prize-item-info">
+              <div class="prize-item-name" title="${p.name}">${p.name}</div>
+              <div class="prize-item-meta">名額：${p.count} 名（已抽出 ${wonForThis} 名）</div>
+            </div>
+            <div class="prize-item-actions">
+              <button type="button" class="icon-btn" title="刪除此獎項" data-del-id="${p.id}">✕</button>
+            </div>
+          `;
+
+          item.addEventListener('click', (e) => {
+            if (e.target.dataset.delId) {
+              e.stopPropagation();
+              state.prizes = state.prizes.filter((itemPrize) => itemPrize.id !== p.id);
+              saveState();
+              renderPrizeControls();
+              showToast('已刪除獎項');
+              return;
+            }
+            selectPrize(p.id);
+          });
+
+          els.prizeListContainer.appendChild(item);
+        });
+      }
+
+      function renderWinnersList() {
+        els.winnersListContainer.innerHTML = '';
+
+        if (state.winners.length === 0) {
+          els.winnersListContainer.innerHTML =
+            '<div class="empty-state">尚無得獎紀錄<br />按下中央「開始抽獎」抽出第一位幸運兒！</div>';
+          return;
+        }
+
+        state.winners.forEach((w) => {
+          const card = document.createElement('div');
+          card.className = 'winner-card';
+          card.innerHTML = `
+            <div style="min-width: 0; flex: 1;">
+              <div class="winner-prize-tag">${w.prizeName}</div>
+              <div class="winner-person-name">${w.name}</div>
+              <div class="winner-time">抽出時間：${w.timestamp}</div>
+            </div>
+            <button type="button" class="icon-btn" title="撤銷此筆得獎紀錄" data-win-id="${w.id}">✕</button>
+          `;
+
+          card.querySelector('button').addEventListener('click', async () => {
+            const ok = await showConfirmDialog(
+              '撤銷得獎紀錄',
+              `確定要刪除「${w.name}」的【${w.prizeName}】得獎紀錄嗎？`
+            );
+            if (ok) {
+              state.winners = state.winners.filter((item) => item.id !== w.id);
+              saveState();
+              renderAll();
+              showToast('已刪除該筆得獎紀錄');
+            }
+          });
+
+          els.winnersListContainer.appendChild(card);
+        });
+      }
+
+      function renderAll() {
+        els.eventTitleInput.value = state.eventTitle;
+        els.namesTextarea.value = state.participants.join('\n');
+        els.currentPrizeInput.value = state.currentPrizeCustomName;
+        els.spinDurationSelect.value = String(state.spinDuration);
+        els.autoRemoveWinnerChk.checked = state.autoRemoveWinner;
+        els.soundToggleBtn.textContent = state.soundEnabled ? '🔊 音效：開啟' : '🔇 音效：靜音';
+
+        if (state.stageMode) {
+          document.body.classList.add('stage-mode');
+          els.stageModeBtn.textContent = '⚙️ 顯示設定面板';
+        } else {
+          document.body.classList.remove('stage-mode');
+          els.stageModeBtn.textContent = '🖥️ 投影舞台模式';
+        }
+
+        renderPrizeControls();
+        renderWinnersList();
+        updateStatsAndWheel();
+      }
+
+      /* ----------------------------------------------------------------------
+         12. 事件監聽器綁定
+         ---------------------------------------------------------------------- */
+      function bindEvents() {
+        // 分頁切換
+        document.querySelectorAll('.tab-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach((c) => c.classList.remove('active'));
+            btn.classList.add('active');
+            document.getElementById(btn.dataset.tab).classList.add('active');
+          });
+        });
+
+        // 活動主標題修改
+        els.eventTitleInput.addEventListener('input', () => {
+          state.eventTitle = els.eventTitleInput.value;
+          saveState();
+        });
+
+        // 音效開關
+        els.soundToggleBtn.addEventListener('click', () => {
+          state.soundEnabled = !state.soundEnabled;
+          els.soundToggleBtn.textContent = state.soundEnabled ? '🔊 音效：開啟' : '🔇 音效：靜音';
+          if (state.soundEnabled) playTickSound();
+          saveState();
+        });
+
+        // 投影舞台模式切換
+        els.stageModeBtn.addEventListener('click', () => {
+          state.stageMode = !state.stageMode;
+          renderAll();
+          setTimeout(resizeWheelCanvas, 50);
+          saveState();
+        });
+
+        // 全螢幕切換
+        els.fullscreenBtn.addEventListener('click', () => {
+          if (!document.fullscreenElement) {
+            document.documentElement.requestFullscreen().catch(() => {
+              showToast('瀏覽器不支援自動全螢幕，請按 F11 鍵');
+            });
+          } else {
+            document.exitFullscreen();
+          }
+        });
+
+        // 名單文字框即時同步
+        els.namesTextarea.addEventListener('input', syncParticipantsFromTextarea);
+
+        // 檔案匯入
+        els.fileImportInput.addEventListener('change', handleFileImport);
+
+        // 去除重複名單
+        els.dedupeBtn.addEventListener('click', () => {
+          const before = state.participants.length;
+          state.participants = Array.from(new Set(state.participants));
+          const removed = before - state.participants.length;
+          els.namesTextarea.value = state.participants.join('\n');
+          saveState();
+          updateStatsAndWheel();
+          showToast(removed > 0 ? `🧹 已清除 ${removed} 筆重複名單！` : '✨ 名單中沒有重複項目');
+        });
+
+        // 隨機打亂名單順序 (Fisher-Yates 洗牌演算法)
+        els.shuffleBtn.addEventListener('click', () => {
+          const arr = [...state.participants];
+          for (let i = arr.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [arr[i], arr[j]] = [arr[j], arr[i]];
+          }
+          state.participants = arr;
+          els.namesTextarea.value = state.participants.join('\n');
+          saveState();
+          updateStatsAndWheel();
+          showToast('🔀 已隨機打亂名單順序');
+        });
+
+        // 載入測試名單 (含大型名單快速測試選項)
+        els.sampleDataBtn.addEventListener('click', async () => {
+          const bigTest = await showConfirmDialog(
+            '✨ 載入測試名單',
+            '按「確定」載入 500 筆大型活動模擬名單（測試流暢度）；按「取消」載入 16 筆精簡範例名單。'
+          );
+          if (bigTest) {
+            const depts = ['研發部', '業務部', '行銷部', '財務部', '人資部', '營運部', '設計部', '客服部'];
+            const generated = [];
+            for (let i = 1; i <= 500; i++) {
+              const num = String(i).padStart(4, '0');
+              const dept = depts[i % depts.length];
+              generated.push(`員工編號 #${num} (${dept})`);
+            }
+            state.participants = generated;
+            showToast('✨ 已載入 500 筆模擬名單！');
+          } else {
+            state.participants = [...DEFAULT_NAMES];
+            showToast('✨ 已載入 16 筆範例名單！');
+          }
+          els.namesTextarea.value = state.participants.join('\n');
+          saveState();
+          updateStatsAndWheel();
+        });
+
+        // 轉動秒數與自動移除偏好
+        els.spinDurationSelect.addEventListener('change', () => {
+          state.spinDuration = Number(els.spinDurationSelect.value) || 5;
+          saveState();
+        });
+
+        els.autoRemoveWinnerChk.addEventListener('change', () => {
+          state.autoRemoveWinner = els.autoRemoveWinnerChk.checked;
+          saveState();
+        });
+
+        // 當前獎項大看板直接編輯
+        els.currentPrizeInput.addEventListener('input', () => {
+          state.currentPrizeCustomName = els.currentPrizeInput.value;
+          const activePrize = state.prizes.find((p) => p.id === state.currentPrizeId);
+          if (activePrize) {
+            activePrize.name = state.currentPrizeCustomName;
+          }
+          saveState();
+          renderPrizeControls();
+        });
+
+        // 快速切換獎項下拉與下一獎項按鈕
+        els.quickPrizeSelect.addEventListener('change', () => {
+          selectPrize(els.quickPrizeSelect.value);
+        });
+
+        els.nextPrizeBtn.addEventListener('click', switchToNextPrize);
+
+        // 新增預設獎項
+        els.addPrizeBtn.addEventListener('click', () => {
+          const name = els.newPrizeNameInput.value.trim();
+          const count = Math.max(1, parseInt(els.newPrizeCountInput.value, 10) || 1);
+          if (!name) {
+            showToast('⚠️ 請輸入獎項名稱');
+            return;
+          }
+          const newId = 'p_' + Date.now();
+          state.prizes.push({ id: newId, name, count });
+          els.newPrizeNameInput.value = '';
+          els.newPrizeCountInput.value = '1';
+          selectPrize(newId);
+          showToast(`🎁 已新增獎項：${name}`);
+        });
+
+        // 開始抽獎按鈕
+        els.spinBtn.addEventListener('click', startSpin);
+
+        // 中獎彈窗按鈕
+        els.confirmRemoveBtn.addEventListener('click', () => finalizeWinner(true));
+        els.keepNameBtn.addEventListener('click', () => finalizeWinner(false));
+
+        // 匯出得獎 CSV
+        els.exportWinnersBtn.addEventListener('click', exportWinnersCSV);
+
+        // 重置全部資料
+        els.resetAllBtn.addEventListener('click', async () => {
+          const ok = await showConfirmDialog(
+            '⚠️ 重置全部資料',
+            '確定要清除所有得獎紀錄並恢復預設名單與獎項嗎？此操作無法復原。'
+          );
+          if (ok) {
+            localStorage.removeItem(STORAGE_KEY);
+            state = {
+              eventTitle: '2026 年度盛會幸運大抽獎',
+              participants: [...DEFAULT_NAMES],
+              prizes: JSON.parse(JSON.stringify(DEFAULT_PRIZES)),
+              currentPrizeId: 'p1',
+              currentPrizeCustomName: '【頭獎】雙人日本東京來回機票',
+              winners: [],
+              spinDuration: 5,
+              autoRemoveWinner: true,
+              soundEnabled: true,
+              stageMode: false
+            };
+            saveState();
+            renderAll();
+            showToast('🔄 已重置所有資料');
+          }
+        });
+
+        // 鍵盤快捷鍵支援 (Space 或 Enter 開始轉動 / 確認中獎)
+        window.addEventListener('keydown', (e) => {
+          const tag = document.activeElement ? document.activeElement.tagName : '';
+          if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+          if (e.code === 'Space' || e.code === 'Enter') {
+            e.preventDefault();
+            if (els.winnerModalBackdrop.classList.contains('open')) {
+              finalizeWinner(state.autoRemoveWinner);
+            } else if (!isSpinning) {
+              startSpin();
+            }
+          }
+        });
+
+        // 視窗尺寸改變時自適應重繪 Canvas
+        window.addEventListener('resize', resizeWheelCanvas);
+      }
+
+      /* ----------------------------------------------------------------------
+         13. 初始化啟動
+         ---------------------------------------------------------------------- */
+      window.addEventListener('load', () => {
+        loadState();
+        bindEvents();
+        renderAll();
+        resizeWheelCanvas();
+      });
+    })();
+  </script>
+</body>
+</html>
