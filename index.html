@@ -1022,10 +1022,10 @@
         </div>
       </section>
 
-      <!-- 資料安全重置區 -->
+      <!-- 雲端同步狀態與資料重置區 -->
       <section class="panel-card" style="padding: 14px 18px;">
         <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px;">
-          <span style="font-size: 0.84rem; color: var(--text-muted);">💾 資料自動儲存於本機瀏覽器</span>
+          <span id="cloudStatusText" style="font-size: 0.84rem; color: var(--success);">☁️ 正在連線至雲端資料庫...</span>
           <button type="button" class="btn btn-crimson btn-sm" id="resetAllBtn">重置全部</button>
         </div>
       </section>
@@ -1150,6 +1150,7 @@
          1. 狀態管理與預設資料
          ---------------------------------------------------------------------- */
       const STORAGE_KEY = 'lucky_wheel_pro_state_v1';
+      const FIREBASE_DB_URL = 'https://lucky-wheel-4183f-default-rtdb.asia-southeast1.firebasedatabase.app';
 
       // 晚宴高質感配色盤 (深紅、琥珀金、寶石藍、翡翠綠、紫羅蘭交替)
       const WHEEL_COLORS = [
@@ -1191,11 +1192,13 @@
         stageMode: false
       };
 
-      // 輪盤物理動畫狀態
-      let currentAngle = 0; // 目前旋轉弧度
+      // 輪盤物理動畫與雲端同步狀態
+      let currentAngle = 0;
       let isSpinning = false;
       let pendingWinnerIndex = -1;
       let lastTickSegment = -1;
+      let lastCloudSnapshot = '';
+      let saveDebounceTimer = null;
 
       /* ----------------------------------------------------------------------
          2. DOM 元素參照
@@ -1217,6 +1220,7 @@
         newPrizeCountInput: document.getElementById('newPrizeCountInput'),
         addPrizeBtn: document.getElementById('addPrizeBtn'),
         prizeListContainer: document.getElementById('prizeListContainer'),
+        cloudStatusText: document.getElementById('cloudStatusText'),
         resetAllBtn: document.getElementById('resetAllBtn'),
         currentPrizeInput: document.getElementById('currentPrizeInput'),
         prizeQuotaDisplay: document.getElementById('prizeQuotaDisplay'),
@@ -1261,7 +1265,6 @@
         }
       }
 
-      // 播放指針經過釘子的清脆「噠」聲
       function playTickSound() {
         if (!state.soundEnabled) return;
         try {
@@ -1284,19 +1287,16 @@
 
           osc.start(now);
           osc.stop(now + 0.05);
-        } catch (e) {
-          // 忽略瀏覽器音訊限制錯誤
-        }
+        } catch (e) {}
       }
 
-      // 播放中獎華麗勝利號角音效
       function playWinFanfare() {
         if (!state.soundEnabled) return;
         try {
           ensureAudioContext();
           if (!audioCtx) return;
 
-          const notes = [523.25, 659.25, 783.99, 1046.50, 1318.51]; // C5, E5, G5, C6, E6
+          const notes = [523.25, 659.25, 783.99, 1046.50, 1318.51];
           const now = audioCtx.currentTime;
 
           notes.forEach((freq, idx) => {
@@ -1318,9 +1318,7 @@
             osc.start(startTime);
             osc.stop(startTime + duration + 0.02);
           });
-        } catch (e) {
-          // 忽略音訊錯誤
-        }
+        } catch (e) {}
       }
 
       /* ----------------------------------------------------------------------
@@ -1357,25 +1355,88 @@
       }
 
       /* ----------------------------------------------------------------------
-         5. LocalStorage 持久化儲存
+         5. Firebase 雲端資料庫即時同步 + LocalStorage 雙重備份
          ---------------------------------------------------------------------- */
-      function saveState() {
+      function setCloudStatus(ok, text) {
+        if (!els.cloudStatusText) return;
+        els.cloudStatusText.style.color = ok ? 'var(--success)' : '#f87171';
+        els.cloudStatusText.textContent = text;
+      }
+
+      function saveState(immediate = false) {
         try {
           localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-        } catch (e) {
-          console.warn('無法儲存至 localStorage:', e);
+        } catch (e) {}
+
+        const pushToCloud = async () => {
+          try {
+            setCloudStatus(true, '🔄 正在同步至雲端...');
+            const payload = JSON.stringify(state);
+            const res = await fetch(`${FIREBASE_DB_URL}/wheelState.json`, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: payload
+            });
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            lastCloudSnapshot = payload;
+            setCloudStatus(true, '☁️ 已同步至雲端資料庫');
+          } catch (e) {
+            console.warn('雲端同步失敗:', e);
+            setCloudStatus(false, '⚠️ 雲端連線異常（已存於本機）');
+          }
+        };
+
+        if (saveDebounceTimer) clearTimeout(saveDebounceTimer);
+        if (immediate) {
+          pushToCloud();
+        } else {
+          saveDebounceTimer = setTimeout(pushToCloud, 600);
         }
       }
 
-      function loadState() {
+      async function loadState(isInitial = false) {
         try {
-          const raw = localStorage.getItem(STORAGE_KEY);
-          if (raw) {
-            const parsed = JSON.parse(raw);
-            state = { ...state, ...parsed };
+          const res = await fetch(`${FIREBASE_DB_URL}/wheelState.json`);
+          if (res.ok) {
+            const cloudData = await res.json();
+            if (cloudData) {
+              const incomingSnapshot = JSON.stringify(cloudData);
+              // 僅在資料確實有變動時才重繪畫面，避免輸入框游標跳動
+              if (isInitial || incomingSnapshot !== lastCloudSnapshot) {
+                lastCloudSnapshot = incomingSnapshot;
+                state = {
+                  ...state,
+                  ...cloudData,
+                  participants: Array.isArray(cloudData.participants) ? cloudData.participants : [],
+                  prizes: Array.isArray(cloudData.prizes) ? cloudData.prizes : [],
+                  winners: Array.isArray(cloudData.winners) ? cloudData.winners : []
+                };
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+                renderAll();
+                if (!isInitial) {
+                  showToast('🔄 偵測到其他電腦更新，已同步最新名單與紀錄');
+                }
+              }
+              setCloudStatus(true, '☁️ 已連線至雲端資料庫');
+              return;
+            } else if (isInitial) {
+              // 雲端資料庫目前為全新空白，把本地預設資料上傳初始化
+              await saveState(true);
+              return;
+            }
           }
         } catch (e) {
-          console.warn('讀取 localStorage 失敗，使用預設資料:', e);
+          console.warn('讀取雲端資料失敗，改用本機備份:', e);
+          setCloudStatus(false, '⚠️ 離線模式（使用本機資料）');
+        }
+
+        if (isInitial) {
+          try {
+            const raw = localStorage.getItem(STORAGE_KEY);
+            if (raw) {
+              state = { ...state, ...JSON.parse(raw) };
+            }
+          } catch (e) {}
         }
       }
 
@@ -1406,7 +1467,6 @@
         const list = state.participants;
         const total = list.length;
 
-        // 若名單為空，繪製提示圓盤
         if (total === 0) {
           ctx.beginPath();
           ctx.arc(cx, cy, radius, 0, Math.PI * 2);
@@ -1424,9 +1484,6 @@
           return;
         }
 
-        // 效能最佳化策略：
-        // 當名單超過 180 筆時，視覺扇區最多抽樣繪製 120 格，確保 60fps 絲滑流暢；
-        // 抽獎運算仍 100% 採用完整名單陣列等機率隨機抽取！
         const MAX_VISUAL_SLICES = 120;
         const isHighDensity = total > MAX_VISUAL_SLICES;
         const sliceCount = isHighDensity ? MAX_VISUAL_SLICES : total;
@@ -1436,7 +1493,6 @@
         ctx.translate(cx, cy);
         ctx.rotate(currentAngle);
 
-        // 計算文字大小
         const fontSize = Math.max(10, Math.min(24, Math.round((radius * 0.72) / Math.max(sliceCount * 0.38, 12))));
         ctx.font = `700 ${fontSize}px "PingFang TC", "Microsoft JhengHei", sans-serif`;
         ctx.textBaseline = 'middle';
@@ -1447,7 +1503,6 @@
           const endAngle = startAngle + arcStep;
           const colorSet = WHEEL_COLORS[i % WHEEL_COLORS.length];
 
-          // 繪製扇區
           ctx.beginPath();
           ctx.moveTo(0, 0);
           ctx.arc(0, 0, radius, startAngle, endAngle);
@@ -1455,14 +1510,12 @@
           ctx.fillStyle = colorSet.bg;
           ctx.fill();
 
-          // 扇區分隔線 (數量太多時細化線條避免黑成一片)
           if (sliceCount <= 100) {
             ctx.lineWidth = sliceCount > 50 ? 0.8 : 1.6;
             ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
             ctx.stroke();
           }
 
-          // 繪製參加者姓名 (超過 90 格則間隔顯示文字保持清晰)
           const showLabel = sliceCount <= 90 || i % 2 === 0;
           if (showLabel) {
             const sampleIdx = isHighDensity ? Math.floor((i / sliceCount) * total) : i;
@@ -1479,7 +1532,6 @@
           }
         }
 
-        // 外圈裝飾金色邊框與釘子點
         ctx.beginPath();
         ctx.arc(0, 0, radius - 2, 0, Math.PI * 2);
         ctx.lineWidth = 5;
@@ -1517,7 +1569,6 @@
         isSpinning = true;
         els.spinBtn.disabled = true;
 
-        // 1. 使用密碼學等級亂數 (crypto.getRandomValues) 嚴格等機率選出得獎索引
         let winIdx = 0;
         if (window.crypto && window.crypto.getRandomValues) {
           const array = new Uint32Array(1);
@@ -1528,23 +1579,18 @@
         }
         pendingWinnerIndex = winIdx;
 
-        // 2. 計算目標停止角度 (指針位於右側 0 弧度處)
-        // 若未超過 120 格，精準對齊該得獎者的扇區中心；若為超大量抽樣模式，對齊對應視覺扇區
         const visualSlices = Math.min(total, 120);
         const visualIdx = total <= 120 ? winIdx : Math.floor((winIdx / total) * visualSlices);
         const arcStep = (Math.PI * 2) / visualSlices;
 
-        // 在該扇區內加入隨機偏移 (20% ~ 80% 區間)，避免每次都停在正中間顯得生硬
         const randomOffsetInSlice = (0.2 + Math.random() * 0.6) * arcStep;
         const targetSectorAngle = visualIdx * arcStep + randomOffsetInSlice;
 
-        // 我們希望旋轉結束時 (currentAngle + targetSectorAngle) % 2π === 0 (對準右側指針)
         const desiredFinalMod = (Math.PI * 2 - (targetSectorAngle % (Math.PI * 2))) % (Math.PI * 2);
         const currentMod = ((currentAngle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
         let deltaAngle = desiredFinalMod - currentMod;
         if (deltaAngle <= 0) deltaAngle += Math.PI * 2;
 
-        // 根據設定秒數決定旋轉圈數 (每秒約 1.8 ~ 2.2 圈)
         const durationMs = state.spinDuration * 1000;
         const extraSpins = Math.max(5, Math.round(state.spinDuration * 1.8)) * Math.PI * 2;
         const startAngle = currentAngle;
@@ -1557,11 +1603,9 @@
           const elapsed = now - startTime;
           const progress = Math.min(elapsed / durationMs, 1);
 
-          // 五次方緩出曲線 (Quintic Ease-Out)：起步迅猛，尾段超長平滑減速增加緊張感
           const easeOut = 1 - Math.pow(1 - progress, 5);
           currentAngle = startAngle + totalRotation * easeOut;
 
-          // 偵測指針撥動並觸發音效與指針跳動動畫
           const currentSeg = Math.floor((currentAngle / (Math.PI * 2)) * visualSlices);
           if (currentSeg !== lastTickSegment) {
             lastTickSegment = currentSeg;
@@ -1598,7 +1642,6 @@
         els.modalWinnerName.textContent = winnerName;
         els.winnerModalBackdrop.classList.add('open');
 
-        // 依使用者偏好突出主要按鈕
         if (state.autoRemoveWinner) {
           els.confirmRemoveBtn.classList.add('btn-gold');
         }
@@ -1613,7 +1656,6 @@
         const winnerName = state.participants[pendingWinnerIndex];
         const prizeName = els.currentPrizeInput.value.trim() || '幸運大獎';
 
-        // 寫入得獎紀錄
         const now = new Date();
         const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
 
@@ -1625,7 +1667,6 @@
           timestamp: timeStr
         });
 
-        // 若選擇移除，則從待抽名單刪除
         if (removeFromPool) {
           state.participants.splice(pendingWinnerIndex, 1);
           els.namesTextarea.value = state.participants.join('\n');
@@ -1637,7 +1678,7 @@
         pendingWinnerIndex = -1;
         els.winnerModalBackdrop.classList.remove('open');
 
-        saveState();
+        saveState(true);
         renderAll();
       }
 
@@ -1727,7 +1768,6 @@
           const buffer = e.target.result;
           let text = '';
 
-          // 先嘗試以嚴格 UTF-8 解碼，若失敗（常見於台灣 Excel 匯出的 Big5 CSV）則自動切換 Big5
           try {
             const utf8Decoder = new TextDecoder('utf-8', { fatal: true });
             text = utf8Decoder.decode(buffer);
@@ -1736,7 +1776,6 @@
             text = big5Decoder.decode(buffer);
           }
 
-          // 解析 CSV 或 TXT 每一行 (若為多欄 CSV，自動將非空欄位以 " - " 串接)
           const importedLines = text
             .split(/\r?\n/)
             .map((row) => {
@@ -1753,7 +1792,6 @@
             return;
           }
 
-          // 詢問要覆蓋還是附加（若目前已有預設名單則直接詢問）
           const existing = state.participants;
           if (existing.length > 0) {
             showConfirmDialog(
@@ -1766,21 +1804,21 @@
                 state.participants = [...existing, ...importedLines];
               }
               els.namesTextarea.value = state.participants.join('\n');
-              saveState();
+              saveState(true);
               updateStatsAndWheel();
-              showToast(`✅ 成功匯入 ${importedLines.length} 筆名單！`);
+              showToast(`✅ 成功匯入 ${importedLines.length} 筆名單並同步至雲端！`);
             });
           } else {
             state.participants = importedLines;
             els.namesTextarea.value = state.participants.join('\n');
-            saveState();
+            saveState(true);
             updateStatsAndWheel();
-            showToast(`✅ 成功匯入 ${importedLines.length} 筆名單！`);
+            showToast(`✅ 成功匯入 ${importedLines.length} 筆名單並同步至雲端！`);
           }
         };
 
         reader.readAsArrayBuffer(file);
-        event.target.value = ''; // 重置 input 允許重複選同檔
+        event.target.value = '';
       }
 
       /* ----------------------------------------------------------------------
@@ -1794,7 +1832,7 @@
         state.currentPrizeCustomName = found.name;
         els.currentPrizeInput.value = found.name;
 
-        saveState();
+        saveState(true);
         renderPrizeControls();
       }
 
@@ -1815,9 +1853,7 @@
           return;
         }
 
-        // 加上 UTF-8 BOM (\uFEFF) 確保台灣繁體中文 Excel 開啟完全不亂碼
         let csv = '\uFEFF序號,獎項名稱,得獎者姓名,抽出時間\n';
-        // 依抽出先後順序匯出
         const chronological = [...state.winners].reverse();
         chronological.forEach((w, index) => {
           const safePrize = `"${String(w.prizeName).replace(/"/g, '""')}"`;
@@ -1853,7 +1889,6 @@
       }
 
       function renderPrizeControls() {
-        // 更新快速切換下拉選單
         els.quickPrizeSelect.innerHTML = '';
         state.prizes.forEach((p) => {
           const wonForThis = state.winners.filter((w) => w.prizeName === p.name).length;
@@ -1864,7 +1899,6 @@
           els.quickPrizeSelect.appendChild(opt);
         });
 
-        // 更新上方看板名額進度
         const activePrize = state.prizes.find((p) => p.id === state.currentPrizeId);
         const currentTitle = els.currentPrizeInput.value.trim();
         const wonCount = state.winners.filter((w) => w.prizeName === currentTitle).length;
@@ -1875,7 +1909,6 @@
           els.prizeQuotaDisplay.innerHTML = `本獎項已抽出：<strong>${wonCount}</strong> 名`;
         }
 
-        // 更新左側獎項管理列表
         els.prizeListContainer.innerHTML = '';
         state.prizes.forEach((p) => {
           const wonForThis = state.winners.filter((w) => w.prizeName === p.name).length;
@@ -1896,7 +1929,7 @@
             if (e.target.dataset.delId) {
               e.stopPropagation();
               state.prizes = state.prizes.filter((itemPrize) => itemPrize.id !== p.id);
-              saveState();
+              saveState(true);
               renderPrizeControls();
               showToast('已刪除獎項');
               return;
@@ -1936,7 +1969,7 @@
             );
             if (ok) {
               state.winners = state.winners.filter((item) => item.id !== w.id);
-              saveState();
+              saveState(true);
               renderAll();
               showToast('已刪除該筆得獎紀錄');
             }
@@ -1947,9 +1980,15 @@
       }
 
       function renderAll() {
-        els.eventTitleInput.value = state.eventTitle;
-        els.namesTextarea.value = state.participants.join('\n');
-        els.currentPrizeInput.value = state.currentPrizeCustomName;
+        if (document.activeElement !== els.eventTitleInput) {
+          els.eventTitleInput.value = state.eventTitle;
+        }
+        if (document.activeElement !== els.namesTextarea) {
+          els.namesTextarea.value = state.participants.join('\n');
+        }
+        if (document.activeElement !== els.currentPrizeInput) {
+          els.currentPrizeInput.value = state.currentPrizeCustomName;
+        }
         els.spinDurationSelect.value = String(state.spinDuration);
         els.autoRemoveWinnerChk.checked = state.autoRemoveWinner;
         els.soundToggleBtn.textContent = state.soundEnabled ? '🔊 音效：開啟' : '🔇 音效：靜音';
@@ -1971,7 +2010,6 @@
          12. 事件監聽器綁定
          ---------------------------------------------------------------------- */
       function bindEvents() {
-        // 分頁切換
         document.querySelectorAll('.tab-btn').forEach((btn) => {
           btn.addEventListener('click', () => {
             document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
@@ -1981,29 +2019,25 @@
           });
         });
 
-        // 活動主標題修改
         els.eventTitleInput.addEventListener('input', () => {
           state.eventTitle = els.eventTitleInput.value;
           saveState();
         });
 
-        // 音效開關
         els.soundToggleBtn.addEventListener('click', () => {
           state.soundEnabled = !state.soundEnabled;
           els.soundToggleBtn.textContent = state.soundEnabled ? '🔊 音效：開啟' : '🔇 音效：靜音';
           if (state.soundEnabled) playTickSound();
-          saveState();
+          saveState(true);
         });
 
-        // 投影舞台模式切換
         els.stageModeBtn.addEventListener('click', () => {
           state.stageMode = !state.stageMode;
           renderAll();
           setTimeout(resizeWheelCanvas, 50);
-          saveState();
+          saveState(true);
         });
 
-        // 全螢幕切換
         els.fullscreenBtn.addEventListener('click', () => {
           if (!document.fullscreenElement) {
             document.documentElement.requestFullscreen().catch(() => {
@@ -2014,24 +2048,19 @@
           }
         });
 
-        // 名單文字框即時同步
         els.namesTextarea.addEventListener('input', syncParticipantsFromTextarea);
-
-        // 檔案匯入
         els.fileImportInput.addEventListener('change', handleFileImport);
 
-        // 去除重複名單
         els.dedupeBtn.addEventListener('click', () => {
           const before = state.participants.length;
           state.participants = Array.from(new Set(state.participants));
           const removed = before - state.participants.length;
           els.namesTextarea.value = state.participants.join('\n');
-          saveState();
+          saveState(true);
           updateStatsAndWheel();
           showToast(removed > 0 ? `🧹 已清除 ${removed} 筆重複名單！` : '✨ 名單中沒有重複項目');
         });
 
-        // 隨機打亂名單順序 (Fisher-Yates 洗牌演算法)
         els.shuffleBtn.addEventListener('click', () => {
           const arr = [...state.participants];
           for (let i = arr.length - 1; i > 0; i--) {
@@ -2040,12 +2069,11 @@
           }
           state.participants = arr;
           els.namesTextarea.value = state.participants.join('\n');
-          saveState();
+          saveState(true);
           updateStatsAndWheel();
           showToast('🔀 已隨機打亂名單順序');
         });
 
-        // 載入測試名單 (含大型名單快速測試選項)
         els.sampleDataBtn.addEventListener('click', async () => {
           const bigTest = await showConfirmDialog(
             '✨ 載入測試名單',
@@ -2066,22 +2094,20 @@
             showToast('✨ 已載入 16 筆範例名單！');
           }
           els.namesTextarea.value = state.participants.join('\n');
-          saveState();
+          saveState(true);
           updateStatsAndWheel();
         });
 
-        // 轉動秒數與自動移除偏好
         els.spinDurationSelect.addEventListener('change', () => {
           state.spinDuration = Number(els.spinDurationSelect.value) || 5;
-          saveState();
+          saveState(true);
         });
 
         els.autoRemoveWinnerChk.addEventListener('change', () => {
           state.autoRemoveWinner = els.autoRemoveWinnerChk.checked;
-          saveState();
+          saveState(true);
         });
 
-        // 當前獎項大看板直接編輯
         els.currentPrizeInput.addEventListener('input', () => {
           state.currentPrizeCustomName = els.currentPrizeInput.value;
           const activePrize = state.prizes.find((p) => p.id === state.currentPrizeId);
@@ -2092,14 +2118,12 @@
           renderPrizeControls();
         });
 
-        // 快速切換獎項下拉與下一獎項按鈕
         els.quickPrizeSelect.addEventListener('change', () => {
           selectPrize(els.quickPrizeSelect.value);
         });
 
         els.nextPrizeBtn.addEventListener('click', switchToNextPrize);
 
-        // 新增預設獎項
         els.addPrizeBtn.addEventListener('click', () => {
           const name = els.newPrizeNameInput.value.trim();
           const count = Math.max(1, parseInt(els.newPrizeCountInput.value, 10) || 1);
@@ -2115,21 +2139,15 @@
           showToast(`🎁 已新增獎項：${name}`);
         });
 
-        // 開始抽獎按鈕
         els.spinBtn.addEventListener('click', startSpin);
-
-        // 中獎彈窗按鈕
         els.confirmRemoveBtn.addEventListener('click', () => finalizeWinner(true));
         els.keepNameBtn.addEventListener('click', () => finalizeWinner(false));
-
-        // 匯出得獎 CSV
         els.exportWinnersBtn.addEventListener('click', exportWinnersCSV);
 
-        // 重置全部資料
         els.resetAllBtn.addEventListener('click', async () => {
           const ok = await showConfirmDialog(
             '⚠️ 重置全部資料',
-            '確定要清除所有得獎紀錄並恢復預設名單與獎項嗎？此操作無法復原。'
+            '確定要清除雲端與本機的所有得獎紀錄，並恢復預設名單與獎項嗎？此操作無法復原。'
           );
           if (ok) {
             localStorage.removeItem(STORAGE_KEY);
@@ -2145,13 +2163,12 @@
               soundEnabled: true,
               stageMode: false
             };
-            saveState();
+            await saveState(true);
             renderAll();
-            showToast('🔄 已重置所有資料');
+            showToast('🔄 已重置雲端與本機所有資料');
           }
         });
 
-        // 鍵盤快捷鍵支援 (Space 或 Enter 開始轉動 / 確認中獎)
         window.addEventListener('keydown', (e) => {
           const tag = document.activeElement ? document.activeElement.tagName : '';
           if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
@@ -2166,18 +2183,23 @@
           }
         });
 
-        // 視窗尺寸改變時自適應重繪 Canvas
         window.addEventListener('resize', resizeWheelCanvas);
       }
 
       /* ----------------------------------------------------------------------
-         13. 初始化啟動
+         13. 初始化啟動與每 4 秒背景自動輪詢同步
          ---------------------------------------------------------------------- */
-      window.addEventListener('load', () => {
-        loadState();
+      window.addEventListener('load', async () => {
         bindEvents();
         renderAll();
         resizeWheelCanvas();
+        await loadState(true);
+
+        setInterval(() => {
+          if (!isSpinning && !saveDebounceTimer) {
+            loadState(false);
+          }
+        }, 4000);
       });
     })();
   </script>
